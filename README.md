@@ -46,7 +46,7 @@ This playbook covers those cases.
 | Options from configuration and code, validation and reloads | [configuration.md](docs/configuration.md) | [HttpClientBuilderExtensions.cs](src/HttpResilience/HttpClientBuilderExtensions.cs) |
 | Metrics, logs and traces | [observability.md](docs/observability.md) | [HttpResilienceMetrics.cs](src/HttpResilience/HttpResilienceMetrics.cs), [Log.cs](src/HttpResilience/Log.cs) |
 | Testing time-based behaviour on a fake clock, and against a real Redis | [testing.md](docs/testing.md) | [TestHost.cs](tests/HttpResilience.Tests/Pipeline/TestHost.cs), [RedisServer.cs](tests/HttpResilience.Redis.Tests/RedisServer.cs) |
-| HTTP retries next to message redelivery, scheduled retries and a circuit breaker | [layered-retries.md](docs/layered-retries.md) | [HttpResilienceRequestOptions.cs](src/HttpResilience/HttpResilienceRequestOptions.cs) |
+| HTTP retries next to message redelivery, scheduled retries, a circuit breaker and the Azure SDK's own retries | [layered-retries.md](docs/layered-retries.md) | [HttpResilienceRequestOptions.cs](src/HttpResilience/HttpResilienceRequestOptions.cs) |
 
 Then: [get started](docs/getting-started.md), [migrate](docs/migration.md) from what you have,
 [apply it to your own solution](docs/applying-to-your-solution.md), and read the

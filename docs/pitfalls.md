@@ -79,6 +79,12 @@ A standard handler added in `ConfigureHttpClientDefaults` applies to every clien
 one: retries multiply, and the inner 30-second total timeout cuts the outer `Retry-After` waits. One
 pipeline per client. See [migration](migration.md#from-addstandardresiliencehandler).
 
+### A resilience handler under an Azure SDK client
+
+Azure SDK clients retry on their own. Pass one an `HttpClient` transport that has a resilience handler
+and the two policies multiply. Tune the SDK's retry options instead. See
+[Azure SDK clients](layered-retries.md#azure-sdk-clients-retry-on-their-own).
+
 ### The token handler outside the pipeline
 
 A token handler that runs before the pipeline adds the token once; every retry sends the same,

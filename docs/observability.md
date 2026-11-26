@@ -88,6 +88,23 @@ span. That is usually what you want to see. To group them, start an activity of 
 call. Throttle waits and backoff show up as gaps between the spans. No extra setup is needed for the
 pipeline itself.
 
+## After an outage
+
+The metrics and logs of a dependency outage are the best evidence you will get for your retry and
+timeout settings. Make the post-mortem or root-cause analysis end with a look at the policy, not only at
+the dependency:
+
+| Question | Evidence | Possible change |
+|---|---|---|
+| Did the retries outlast the outage, or give up just before it ended? | `retry.delay`, events 1 and 4, against the outage's start and end | a wider backoff, or hand over sooner to [message redelivery](layered-retries.md) |
+| Did slow calls hold workers before anything failed? | client span durations, attempt timeouts | a tighter [attempt timeout](timeouts.md#attempt-timeout), a [concurrency limit](rate-limit-rules.md#concurrency-with-a-queue-the-bulkhead) |
+| Did our retries add to the load while it recovered? | `throttle.attempts{throttle.source="server"}`, attempts per request | a lower rule, fewer attempts, or a [circuit breaker](layered-retries.md#the-layers) |
+| Did the dependency ask for longer waits than we allow? | `Retry-After` values against `MaxRetryAfter` | a higher cap, or defer the work instead |
+| Which failures were classified wrong? | dead-lettered messages that would have succeeded later | a [per-dependency classification](transient-retries.md#a-default-not-a-universal-rule) |
+
+Record each change with the incident it came from, in configuration or next to the rule, and where you
+can, reproduce the outage on a [fake clock](testing.md) so the new setting stays tested.
+
 ## Health checks
 
 There is no health check, on purpose. A dependency that throttles you is not a reason to mark *your*

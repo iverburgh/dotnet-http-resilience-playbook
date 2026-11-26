@@ -23,6 +23,20 @@ each spread randomly so that callers that failed at the same moment do not retry
 
 Code: [TransientRetry.cs](../src/HttpResilience/Strategies/TransientRetry.cs).
 
+### A default, not a universal rule
+
+The table is this pipeline's default classification. Elsewhere — a message handler that decides between
+abandon and dead-letter, a simple retry around a generated client — the right classification depends on
+the dependency. Treating 408 and 429 from one specific service as transient, and retrying them like a
+5xx, is a valid local choice when that service is known to recover within seconds: its 408s come from
+an overloaded gateway, its 429s are short bursts. A dead-letter rule for that dependency then reads "4xx
+is permanent, *except* 408 and 429".
+
+That choice does not generalise. A plain retry ignores `Retry-After`, and against a dependency that
+throttles for minutes it adds load exactly when it is asked to back off. Which is why this pipeline
+routes 429 through the [throttle retry](throttling-and-retry-after.md), not the transient one. Make the
+exception per dependency, and write down why next to the rule.
+
 ## Idempotency
 
 A request that timed out may have been processed. The response was lost, not the request. Sending a

@@ -57,6 +57,63 @@ for example) replays the orchestration on every await. Put retries in the activi
 in the broker, not in orchestration-level retry loops that multiply with each replay and keep the
 instance alive for hours.
 
+## Azure SDK clients retry on their own
+
+The Azure SDK clients — Blob and Queue Storage, Key Vault, Service Bus, Cosmos DB and the rest — do not
+go through this pipeline. They have their own retry policy, independent of `HttpClient`, Polly and
+`AddHttpResilience`, and it is on by default:
+
+| Client | Settings | Defaults |
+|---|---|---|
+| HTTP-based clients on `Azure.Core` (Storage, Key Vault, …) | `ClientOptions.Retry`: `Mode`, `MaxRetries`, `Delay`, `MaxDelay`, `NetworkTimeout` | exponential, 3 retries, 0.8 s base, 1 min cap, 100 s per try; retries 408, 429, 500, 502, 503, 504 and network errors, and honours `Retry-After` |
+| Service Bus, Event Hubs (AMQP) | `ServiceBusRetryOptions` / `EventHubsRetryOptions`: the same, with `TryTimeout` per try | exponential, 3 retries, 60 s per try |
+| Cosmos DB | `CosmosClientOptions.MaxRetryAttemptsOnRateLimitedRequests`, `MaxRetryWaitTimeOnRateLimitedRequests` | retries 429 only, up to 9 times within 30 s |
+
+So they are a layer too, at the same time scale as the HTTP pipeline. Two rules:
+
+**Do not stack an HTTP resilience handler on top.** An SDK client can be given an `HttpClient` as its
+transport. Give it one from a factory with `AddHttpResilience` or `AddStandardResilienceHandler` (or one
+that inherits a handler from `ConfigureHttpClientDefaults`) and every SDK retry runs a full HTTP pipeline:
+three SDK retries × three HTTP retries is sixteen calls, and two policies wait for the same `Retry-After`.
+Let the SDK own its retries; tune them with its options.
+
+**Tune per workload, not once for everything.** The defaults suit an interactive call. A batch job or a
+background filter that loads reference data before it processes anything has no caller waiting, but a
+single storage hiccup fails the whole run. Give that one client a wider policy, and keep the default for
+the rest:
+
+```csharp
+builder.Services.AddAzureClients(clients =>
+{
+    clients.UseCredential(new DefaultAzureCredential());
+
+    // Every Azure client: the SDK's exponential retry, three retries.
+    clients.ConfigureDefaults(o =>
+    {
+        o.Retry.Mode = RetryMode.Exponential;
+        o.Retry.MaxRetries = 3;
+    });
+
+    // A batch filter that reads its reference list from storage before each run:
+    // nobody waits for it, and a short outage must not fail the run.
+    clients.AddBlobServiceClient(new Uri(builder.Configuration["ReferenceData:BlobServiceUri"]!))
+        .WithName("reference-data")
+        .ConfigureOptions(o =>
+        {
+            o.Retry.Mode = RetryMode.Exponential;
+            o.Retry.Delay = TimeSpan.FromSeconds(2);
+            o.Retry.MaxDelay = TimeSpan.FromSeconds(10);
+            o.Retry.MaxRetries = 5;
+            o.Retry.NetworkTimeout = TimeSpan.FromSeconds(30);
+        });
+});
+```
+
+Waits of about 2, 4, 8, 10 and 10 seconds ride out roughly half a minute of trouble. Count it like any
+other layer: five retries with a 30-second network timeout can take minutes in the worst case, so keep
+the client's total well inside the message lock or the job's own timeout, and let the broker or the
+scheduler take over beyond that.
+
 ## Slow is the new down
 
 A dependency that answers in 13 seconds instead of 300 milliseconds does not fail a single call, and
